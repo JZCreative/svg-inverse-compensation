@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SVG 反比补偿动画生成器</title>
+<style>
+  :root {
+    --bg:        #010101;
+    --line:      #d0d0d0;
+    --line2:     #9f9f9f;
+    --line-a:    #ffffff;
+    --code-bg:   #080808;
+    --border:    rgba(255,255,255,0.06);
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    font-family: -apple-system,BlinkMacSystemFont,'Helvetica Neue',sans-serif;
+    font-weight: 300;
+    background: var(--bg);
+    color: var(--line);
+    min-height: 100vh; width: 100%;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    display: flex; flex-direction: column;
+  }
+
+  .top-line { width: 100%; height: 1px; background: var(--line); flex-shrink: 0; }
+
+  .container {
+    width: 100%; flex: 1; display: grid;
+    grid-template-columns: 440px 1fr; gap: 0; min-height: 0;
+  }
+
+  /* ── Left panel ── */
+  .left {
+    background: var(--bg); padding: 32px 36px;
+    overflow-y: auto; display: flex; flex-direction: column; gap: 18px;
+    border-right: 1px solid var(--border);
+  }
+  .card-label {
+    font-size: 12px; font-weight: 300; letter-spacing: 0.08em;
+    color: var(--line2); margin-bottom: 14px;
+  }
+
+  /* Segment rows */
+  .seg-row {
+    display: flex; align-items: center; gap: 10px;
+    padding: 9px 0; border-bottom: 1px solid var(--border);
+  }
+  .seg-row:last-of-type { border-bottom: none; }
+  .seg-idx {
+    font-size: 13px; font-weight: 300; color: var(--line2);
+    min-width: 36px; letter-spacing: 0.03em;
+  }
+  .seg-arrow { color: var(--line2); font-size: 13px; margin: 0 3px; }
+
+  .seg-input {
+    font-family: 'SF Mono','Menlo',monospace; font-size: 14px; font-weight: 300;
+    background: transparent; border: none; border-bottom: 1px solid var(--line2);
+    color: var(--line); padding: 5px 0 4px; width: 80px; text-align: right;
+    outline: none; letter-spacing: 0.02em; transition: border-color .15s;
+  }
+  .seg-input:focus { border-bottom-color: var(--line-a); }
+  .seg-unit { font-size: 12px; color: var(--line2); }
+  .seg-scale {
+    font-size: 12px; font-weight: 300; color: var(--line2);
+    margin-left: 4px;
+  }
+  .seg-del {
+    background: none; border: none; color: var(--line2); cursor: pointer;
+    font-size: 16px; padding: 0 3px; margin-left: auto; transition: color .15s;
+    line-height: 1;
+  }
+  .seg-del:hover { color: var(--line-a); }
+  .seg-del:disabled { opacity: 0.15; cursor: default; }
+
+  .btn-add {
+    font-family: inherit; font-size: 12px; font-weight: 300; letter-spacing: 0.06em;
+    background: none; border: 1px solid var(--line2); color: var(--line2);
+    padding: 6px 14px; cursor: pointer; transition: all .15s; margin-top: 10px;
+  }
+  .btn-add:hover { border-color: var(--line-a); color: var(--line-a); }
+  .btn-add.maxed { opacity: 0.2; cursor: default; }
+
+  /* Flow */
+  .flow {
+    font-size: 13px; font-weight: 300;
+    color: var(--line2); padding: 10px 0; line-height: 1.6;
+  }
+  .flow em { font-style: normal; color: var(--line); }
+  .flow .flow-arrow { color: var(--line2); margin: 0 4px; }
+
+  /* Param groups */
+  .param-group { margin-bottom: 16px; }
+  .param-group label {
+    display: block; font-size: 12px; font-weight: 300; letter-spacing: 0.06em;
+    color: var(--line2); margin-bottom: 7px;
+  }
+  .param-group input,
+  .param-group select {
+    font-family: 'SF Mono','Menlo',monospace; font-size: 14px; font-weight: 300;
+    background: transparent; border: none; border-bottom: 1px solid var(--line2);
+    color: var(--line); padding: 6px 0; width: 100%; outline: none;
+    letter-spacing: 0.02em; transition: border-color .15s;
+    -webkit-appearance: none; border-radius: 0;
+  }
+  .param-group input:focus,
+  .param-group select:focus { border-bottom-color: var(--line-a); }
+  select { background: transparent; }
+
+  .param-row { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .param-row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+
+  /* Buttons */
+  .btn {
+    font-family: inherit; font-size: 12px; font-weight: 300; letter-spacing: 0.06em;
+    background: transparent; border: 1px solid var(--line2); color: var(--line2);
+    padding: 8px 20px; cursor: pointer; transition: all .15s;
+  }
+  .btn:hover { border-color: var(--line-a); color: var(--line-a); }
+  .btn:active { transform: scale(0.98); }
+
+  .computed {
+    font-size: 12px; font-weight: 300; color: var(--line2);
+    line-height: 2; padding: 14px 0; border-top: 1px solid var(--border);
+  }
+  .credit {
+    margin-top: auto; font-size: 11px; font-weight: 300; color: var(--line2);
+    line-height: 1.8; padding-top: 16px; border-top: 1px solid var(--border);
+  }
+
+  /* ── Right panel ── */
+  .right {
+    display: flex; flex-direction: column; background: var(--code-bg);
+    min-height: 0; position: relative;
+  }
+  .code-header {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 14px 28px; flex-shrink: 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .code-header span {
+    font-size: 12px; font-weight: 300; color: var(--line2);
+  }
+  .btn-copy {
+    font-family: inherit; font-size: 13px; font-weight: 400; letter-spacing: 0.06em;
+    background: var(--line-a); border: none; color: var(--bg);
+    padding: 10px 28px; cursor: pointer; transition: all .15s;
+  }
+  .btn-copy:hover { background: var(--line); }
+  .btn-copy:active { transform: scale(0.97); }
+
+  /* Floating copy button — always visible at bottom-right of code area */
+  .btn-copy-float {
+    position: absolute; bottom: 20px; right: 28px; z-index: 10;
+    font-family: inherit; font-size: 14px; font-weight: 400; letter-spacing: 0.06em;
+    background: var(--line-a); border: none; color: var(--bg);
+    padding: 12px 32px; cursor: pointer; transition: all .15s;
+    box-shadow: 0 0 24px rgba(0,0,0,0.6);
+  }
+  .btn-copy-float:hover { background: var(--line); }
+  .btn-copy-float:active { transform: scale(0.97); }
+
+  .code-view {
+    flex: 1; overflow: auto; padding: 24px 28px;
+    font-family: 'SF Mono','Menlo',monospace; font-size: 14px; font-weight: 300;
+    line-height: 1.9; tab-size: 2; white-space: pre;
+    color: var(--line);
+  }
+  .hl-tag     { color: #8b8b8b; }
+  .hl-tagname { color: #c0c0c0; }
+  .hl-attr    { color: #8b8b8b; }
+  .hl-num     { color: #d4d4d4; }
+
+  /* Toast */
+  .toast {
+    position: fixed; bottom: 36px; right: 36px;
+    background: var(--line-a); color: var(--bg);
+    padding: 10px 22px; font-size: 13px; font-weight: 400; letter-spacing: 0.06em;
+    opacity: 0; transition: opacity .15s; pointer-events: none; z-index: 200;
+  }
+  .toast.show { opacity: 1; }
+
+  @media (max-width: 900px) {
+    .container { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+    .left { border-right: none; border-bottom: 1px solid var(--border); max-height: 50vh; padding: 24px 20px; }
+    .code-view { min-height: 45vh; }
+    .btn-copy-float { bottom: 12px; right: 16px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="top-line"></div>
+
+<div class="container">
+  <!-- Left panel -->
+  <div class="left">
+    <div>
+      <div class="card-label">目标比例序列</div>
+      <div id="segmentList"></div>
+      <button class="btn-add" id="addSegBtn">＋ 添加段</button>
+      <div class="flow" id="flowDiagram"></div>
+    </div>
+
+    <div>
+      <div class="param-row">
+        <div class="param-group">
+          <label>每段步数</label>
+          <input id="steps" type="number" value="200" min="1" step="1">
+        </div>
+        <div class="param-group">
+          <label>总时长</label>
+          <input id="duration" type="text" value="5s">
+        </div>
+      </div>
+
+      <div class="param-row-3" style="margin-bottom:16px;">
+        <div class="param-group">
+          <label>触发方式</label>
+          <select id="begin"><option value="click">点击</option><option value="0s">自动</option><option value="mouseenter">悬停</option><option value="indefinite">循环</option></select>
+        </div>
+        <div class="param-group">
+          <label>重播</label>
+          <select id="restart"><option value="never">不重播</option><option value="always">总是</option><option value="whenNotActive">非激活时</option></select>
+        </div>
+        <div class="param-group">
+          <label>结束后</label>
+          <select id="fill"><option value="freeze">保持</option><option value="remove">移除</option></select>
+        </div>
+      </div>
+
+      <div class="param-row">
+        <div class="param-group">
+          <label>小数精度</label>
+          <input id="precision" type="number" value="14" min="0" max="20" step="1">
+        </div>
+        <div class="param-group">
+          <label>采样曲线</label>
+          <select id="distribution">
+            <option value="frontDense">前密后疏</option>
+            <option value="linear">均匀采样</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="param-group" id="exponentGroup">
+        <label>密度指数</label>
+        <input id="exponent" type="number" value="2" step="0.1" min="1">
+      </div>
+    </div>
+
+    <div class="computed" id="computedInfo"></div>
+
+    <button class="btn" id="resetBtn">重置</button>
+
+    <div class="credit">
+      反比补偿动画计算器由 JZ Creative Studio 提供<br>
+      powered by Marshall JI
+    </div>
+  </div>
+
+  <!-- Right panel -->
+  <div class="right">
+    <div class="code-header">
+      <span id="stats"></span>
+      <button class="btn-copy" id="copyBtn">复制代码</button>
+    </div>
+    <div class="code-view" id="output"></div>
+    <button class="btn-copy-float" id="copyBtnFloat">复制代码</button>
+  </div>
+</div>
+
+<div class="toast" id="toast">已复制</div>
+
+<script>
+  const MAX_SEGMENTS = 5;
+  let targets = [1462.5];
+  const $ = id => document.getElementById(id);
+
+  function fmt(n, p) { return Number(n.toFixed(p)).toString(); }
+
+  // Split long value strings for readability — 10 values per line
+  function wrapValues(arr, indent) {
+    const lines = [];
+    for (let i = 0; i < arr.length; i += 10) {
+      const chunk = arr.slice(i, i + 10).join(';');
+      const prefix = i === 0 ? '' : indent;
+      lines.push(prefix + chunk + (i + 10 < arr.length ? ';' : ''));
+    }
+    return lines.join('\n');
+  }
+
+  function syntaxHighlight(svgCode) {
+    return svgCode
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/(&lt;)(\/?)(\w+)/g, '$1<span class="hl-tag">$2</span><span class="hl-tagname">$3</span>')
+      .replace(/(\/?)&gt;/g, '<span class="hl-tag">$1&gt;</span>')
+      .replace(/\b(attributeName|type|values|keyTimes|dur|begin|restart|calcMode|fill)=/g,
+        '<span class="hl-attr">$1</span>=')
+      .replace(/(&quot;)([^&]*?)(&quot;)/g, function(m, q1, content, q2) {
+        const nums = content.split(';').map(v => {
+          if (/^\d/.test(v)) return '<span class="hl-num">' + v + '</span>';
+          return v;
+        }).join(';');
+        return q1 + nums + q2;
+      });
+  }
+
+  function generate(opts) {
+    const pcts = opts.targets;
+    if (pcts.length < 2) throw new Error('至少需要 1 个目标比例');
+    for (const p of pcts) { if (p <= 0) throw new Error('比例必须大于 0'); }
+
+    const N = pcts.length - 1;
+    const vAll = [], kAll = [], segs = [];
+
+    for (let s = 0; s < N; s++) {
+      const pS = pcts[s], pE = pcts[s+1];
+      const sv = [], sk = [];
+      for (let i = 0; i <= opts.steps; i++) {
+        const t = i / opts.steps;
+        const kt = opts.distribution === 'frontDense' ? Math.pow(t, opts.exponent) : t;
+        sv.push(fmt(100 / (pS + (pE - pS) * kt), opts.precision));
+        sk.push(fmt((s + kt) / N, opts.precision));
+      }
+      if (s > 0) { sv.shift(); sk.shift(); }
+      vAll.push(...sv); kAll.push(...sk);
+      segs.push({ i: s, pS, pE, sS: fmt(100/pS,6), sE: fmt(100/pE,6), n: sv.length });
+    }
+
+    const vLines = wrapValues(vAll, '           ');
+    const kLines = wrapValues(kAll, '              ');
+
+    const raw = `<animateTransform
+  attributeName="transform"
+  type="scale"
+  values="${vLines}"
+  keyTimes="${kLines}"
+  dur="${opts.duration}"
+  begin="${opts.begin}"
+  restart="${opts.restart}"
+  calcMode="linear"
+  fill="${opts.fill}"/>`;
+
+    return { raw, html: syntaxHighlight(raw), vAll, kAll, n: vAll.length, segs };
+  }
+
+  function renderSegments() {
+    const list = $('segmentList'); list.innerHTML = '';
+    const rows = targets.length + 1;
+
+    for (let i = 0; i < rows; i++) {
+      const row = document.createElement('div'); row.className = 'seg-row';
+      if (i === 0) {
+        row.innerHTML = `<span class="seg-idx">100%</span><span class="seg-arrow">→</span><span class="seg-scale">scale = 1</span>`;
+      } else {
+        const ti = i - 1, del = targets.length > 1;
+        row.innerHTML = `
+          <span class="seg-idx">目标${i}</span>
+          <input type="number" value="${targets[ti]}" step="0.1" min="0.1" data-idx="${ti}" class="seg-input">
+          <span class="seg-unit">%</span>
+          <span class="seg-arrow">→</span>
+          <span class="seg-scale">scale = ${fmt(100/targets[ti],6)}</span>
+          <button class="seg-del" data-idx="${ti}" ${del?'':'disabled'}>×</button>`;
+      }
+      list.appendChild(row);
+    }
+
+    const btn = $('addSegBtn');
+    if (targets.length >= MAX_SEGMENTS) {
+      btn.classList.add('maxed'); btn.textContent = `已达上限（${MAX_SEGMENTS} 段）`; btn.disabled = true;
+    } else {
+      btn.classList.remove('maxed'); btn.textContent = '＋ 添加段'; btn.disabled = false;
+    }
+    bindSegEvents(); updateAll();
+  }
+
+  function bindSegEvents() {
+    document.querySelectorAll('.seg-input').forEach(el => {
+      el.addEventListener('input', () => { targets[+el.dataset.idx] = Number(el.value) || 1; updateAll(); });
+    });
+    document.querySelectorAll('.seg-del').forEach(el => {
+      el.addEventListener('click', () => { if (targets.length <= 1) return; targets.splice(+el.dataset.idx, 1); renderSegments(); });
+    });
+  }
+
+  $('addSegBtn').addEventListener('click', () => {
+    if (targets.length >= MAX_SEGMENTS) return;
+    const last = targets[targets.length-1];
+    targets.push(last > 100 ? last / 2 : last * 3); renderSegments();
+  });
+
+  function buildOpts() {
+    const beginMap = { '点击':'click', '自动':'0s', '悬停':'mouseenter', '循环':'indefinite' };
+    const restartMap = { '不重播':'never', '总是':'always', '非激活时':'whenNotActive' };
+    const fillMap = { '保持':'freeze', '移除':'remove' };
+    const dist = $('distribution').value;
+    return {
+      targets: [100, ...targets],
+      steps: +$('steps').value, duration: $('duration').value,
+      begin: beginMap[$('begin').value] || 'click',
+      restart: restartMap[$('restart').value] || 'never',
+      fill: fillMap[$('fill').value] || 'freeze',
+      precision: +$('precision').value, distribution: dist,
+      exponent: +$('exponent').value,
+    };
+  }
+
+  function updateAll() {
+    $('exponentGroup').style.display = $('distribution').value === 'frontDense' ? '' : 'none';
+
+    let res;
+    try { res = generate(buildOpts()); }
+    catch (e) { $('output').innerHTML = e.message; $('computedInfo').innerHTML = e.message; return; }
+
+    $('output').innerHTML = res.html;
+    $('stats').textContent = `${res.n} 个值 · ${res.segs.length} 段`;
+
+    let info = '';
+    for (const s of res.segs) {
+      info += `段${s.i+1} &nbsp;${fmt(s.pS,1)}% → ${fmt(s.pE,1)}% &nbsp; scale ${s.sS} → ${s.sE}<br>`;
+    }
+    info += `共 ${res.n} 个采样点`;
+    $('computedInfo').innerHTML = info;
+
+    let flow = '';
+    for (let i = 0; i <= targets.length; i++) {
+      const p = i === 0 ? 100 : targets[i-1];
+      flow += `<em>${fmt(p,1)}%</em>`;
+      if (i < targets.length) flow += `<span class="flow-arrow">→</span>`;
+    }
+    $('flowDiagram').innerHTML = flow;
+
+    document.querySelectorAll('.seg-scale').forEach((el, idx) => {
+      if (idx === 0) return;
+      el.textContent = `scale = ${fmt(100/targets[idx-1], 6)}`;
+    });
+  }
+
+  ['steps','duration','begin','restart','fill','precision','distribution','exponent'].forEach(id => {
+    $(id).addEventListener('input', updateAll);
+    $(id).addEventListener('change', updateAll);
+  });
+
+  function doCopy() {
+    try {
+      const r = generate(buildOpts());
+      navigator.clipboard.writeText(r.raw).then(() => {
+        const t = $('toast'); t.classList.add('show');
+        setTimeout(() => t.classList.remove('show'), 1500);
+      });
+    } catch(e) {}
+  }
+
+  $('copyBtn').addEventListener('click', doCopy);
+  $('copyBtnFloat').addEventListener('click', doCopy);
+
+  $('resetBtn').addEventListener('click', () => {
+    targets = [1462.5];
+    $('steps').value = '200'; $('duration').value = '5s';
+    $('begin').value = '点击'; $('restart').value = '不重播'; $('fill').value = '保持';
+    $('precision').value = '14'; $('distribution').value = 'frontDense'; $('exponent').value = '2';
+    renderSegments();
+  });
+
+  renderSegments();
+</script>
+</body>
+</html>
